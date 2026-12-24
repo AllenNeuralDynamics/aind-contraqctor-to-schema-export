@@ -10,7 +10,8 @@ needs:
   all with the same name; those are numbered (``" :0"``, ``" :1"``, ...) in yield
   order, since the portal drops metrics whose names repeat.
 - **The reason for each status:** ``contraqctor`` describes a metric by its test's
-  docstring only; the result's message is appended, so a failure says why.
+  docstring only; the docstring's indentation is cleaned up and the result's message
+  is appended, so a failure says why.
 - **Portal grouping:** every metric is tagged with exactly the
   :data:`~.builder.DEFAULT_GROUPING` keys, ``type`` and ``group``, plus
   ``contraqctor_status: warning`` on warnings.
@@ -20,6 +21,7 @@ Warnings get the ``Pass`` status and skipped results are left out, as in
 ``contraqctor``.
 """
 
+import inspect
 import os
 import typing as t
 from collections import Counter
@@ -71,7 +73,7 @@ def results_folder_to_metrics(
 
     Raises
     ------
-    RuntimeError
+    ValueError
         If ``contraqctor``'s document does not hold one metric per non-skipped result in
         order, which pairing metrics with their results relies on.
 
@@ -98,7 +100,7 @@ def results_folder_to_metrics(
     if len(entries) != len(raw_metrics) or any(
         entry.description != metric["description"] for entry, metric in zip(entries, raw_metrics)
     ):
-        raise RuntimeError(
+        raise ValueError(
             "contraqctor's quality control document does not hold one metric per "
             "non-skipped result in order; cannot pair metrics with their results."
         )
@@ -111,8 +113,11 @@ def results_folder_to_metrics(
         if name_counts[name] > 1:
             metric["name"] = f"{name} :{name_index[name]}"
             name_index[name] += 1
+        description = inspect.cleandoc(entry.description or "")
         if entry.message:
-            metric["description"] = f"{entry.description} // Message: {entry.message}"
+            message = f"Message: {entry.message}"
+            description = f"{description} // {message}" if description else message
+        metric["description"] = description or None
         tags = {TYPE_TAG: qc_type, GROUP_TAG: metric["tags"]["group"]}
         if entry.status == "warning":
             tags[WARNING_TAG[0]] = WARNING_TAG[1]

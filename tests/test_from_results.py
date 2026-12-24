@@ -20,7 +20,7 @@ from aind_contraqctor_to_schema_export import (
 )
 
 
-def _result(status, test, *, message="m", context=None):
+def _result(status, test, *, message="m", description="d", context=None):
     """Build a contraqctor ``Result`` for testing."""
     return cqc.Result(
         status=status,
@@ -28,7 +28,7 @@ def _result(status, test, *, message="m", context=None):
         test_name=test,
         suite_name="Suite",
         message=message,
-        description="d",
+        description=description,
         context=context,
     )
 
@@ -45,7 +45,16 @@ def results_folder(tmp_path):
             _result(cqc.Status.WARNING, "lick"),
             _result(cqc.Status.SKIPPED, "skipped"),
         ],
-        "HarpBehavior": [_result(cqc.Status.ERROR, "sub", message="")],
+        "HarpBehavior": [
+            _result(cqc.Status.ERROR, "sub", message=""),
+            # A docstring as contraqctor reports it, indentation included.
+            _result(
+                cqc.Status.PASSED,
+                "doc",
+                description="\n        Line one.\n        Line two.\n        ",
+            ),
+            _result(cqc.Status.PASSED, "nodoc", description=None),
+        ],
     }
     plt.close(figure)
     return write_results(results, tmp_path / "out" / "raw_qc")
@@ -57,7 +66,7 @@ def test_results_folder_to_metrics(results_folder):
     metrics = results_folder_to_metrics(results_folder, qc_json_path)
 
     names = [m.name for m in metrics]
-    assert len(names) == len(set(names)) == 4  # the skipped result is left out
+    assert len(names) == len(set(names)) == 6  # the skipped result is left out
     sub = [m for m in metrics if m.tags["group"] == "HarpHub" and "sub" in m.name]
     assert [m.name[-2:] for m in sub] == [":0", ":1"]
     assert [m.status_history[-1].status for m in sub] == [Status.PASS, Status.FAIL]
@@ -72,6 +81,12 @@ def test_results_folder_to_metrics(results_folder):
     error = next(m for m in metrics if m.tags["group"] == "HarpBehavior")
     assert error.description == "d"
     assert error.status_history[-1].status == Status.FAIL
+
+    # Docstring indentation is cleaned up; a result without a docstring keeps its message.
+    doc = next(m for m in metrics if m.name.split(" @ ")[0].endswith(".doc"))
+    assert doc.description == "Line one.\nLine two. // Message: m"
+    nodoc = next(m for m in metrics if m.name.split(" @ ")[0].endswith(".nodoc"))
+    assert nodoc.description == "Message: m"
 
     # Warnings pass, tagged as warnings; every metric has the grouping tags.
     lick = next(m for m in metrics if "lick" in m.name)
@@ -110,5 +125,5 @@ def test_results_folder_to_metrics_rejects_unpaired_document(results_folder, mon
         return document
 
     monkeypatch.setattr(from_results, "to_quality_control", _extra_metric)
-    with pytest.raises(RuntimeError, match="one metric per"):
+    with pytest.raises(ValueError, match="one metric per"):
         results_folder_to_metrics(results_folder, results_folder.parent / "qc.json")
