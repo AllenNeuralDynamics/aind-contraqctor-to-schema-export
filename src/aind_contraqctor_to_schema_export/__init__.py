@@ -14,6 +14,10 @@ from aind_contraqctor_to_schema_export.convert import (
     results_to_metrics,
     to_builtin,
 )
+from aind_contraqctor_to_schema_export.from_results import (
+    WARNING_TAG,
+    results_folder_to_metrics,
+)
 
 __all__ = [
     "DEFAULT_ALLOW_TAG_FAILURES",
@@ -23,7 +27,9 @@ __all__ = [
     "QC_TYPE",
     "STATUS_CONVERTER",
     "TYPE_TAG",
+    "WARNING_TAG",
     "build_quality_control",
+    "results_folder_to_metrics",
     "results_to_metrics",
     "to_builtin",
 ]
