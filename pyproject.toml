@@ -19,7 +19,7 @@ version = "0.1.1"
 dependencies = [
     "aind-data-schema>=2.4.1",
     "aind-data-schema-models>=6.0",
-    "contraqctor>=0.6.0",
+    "contraqctor>=0.7.2,<0.8",
     "matplotlib>=3.8",
     "numpy>=2.0",
 ]

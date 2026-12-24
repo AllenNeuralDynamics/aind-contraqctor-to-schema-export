@@ -9,11 +9,27 @@
 
 Export [contraqctor](https://github.com/AllenNeuralDynamics/contraqctor) QC results to
 [aind-data-schema](https://github.com/AllenNeuralDynamics/aind-data-schema) `QualityControl`
-objects for the AIND QC portal. Shared by the dynamic foraging and VR foraging QC pipelines.
+objects for the AIND QC portal. Shared by the dynamic foraging, VR foraging and FIP QC pipelines.
 
 ## What it does
 
-`results_to_metrics` turns the grouped results of a contraqctor `Runner` into `QCMetric`s:
+`results_folder_to_metrics` reads the results folder contraqctor (0.7+) writes, converts it with
+contraqctor's own `to_quality_control`, and adds what the QC portal needs:
+
+- **Names are unique per session:** contraqctor names each metric after its result key; a test
+  that yields several results (e.g. `HarpHubTestSuite`'s per-device checks) gets the same name
+  for each, so those are numbered `" :0"`, `" :1"`, ... The portal drops metrics whose names repeat.
+- **Each status says why:** the result's message is appended to the description
+  (`"<test docstring> // Message: <message>"`).
+- **Tags match the portal grouping:** every metric carries `{"type": <qc_type>, "group": <group>}`,
+  plus `"contraqctor_status": "warning"` on warnings.
+- **Every metric is validated** as an aind-data-schema `QCMetric`.
+
+As in contraqctor, warnings get `Pass` and skipped results are left out. Figures stay in the
+results folder; each metric's `reference` points at its figure relative to `quality_control.json`.
+
+`results_to_metrics` (the earlier API) instead converts the in-memory results of a contraqctor
+`Runner`:
 
 - **Names are unique per session:** `"<test>:<group>"`, plus `":<n>"` for a test that yields
   several results in one group (e.g. `HarpHubTestSuite`'s per-device checks).
@@ -30,13 +46,39 @@ objects for the AIND QC portal. Shared by the dynamic foraging and VR foraging Q
 
 - **contraqctor failures don't fail the session:** `allow_tag_failures` defaults to
   `["type:Harp QC Suite"]`, so these metrics show as failed in the portal but the overall QC
-  status ignores them. Metrics with any other `type` still count. contraqctor warnings and
-  errors are mapped to `Fail` too (skips to `Pass`), so they are excused the same way instead of
-  holding the session at `Pending`.
+  status ignores them. Metrics with any other `type` still count. With `results_to_metrics`,
+  contraqctor warnings and errors are mapped to `Fail` too (skips to `Pass`), so they are excused
+  the same way instead of holding the session at `Pending`.
 - **Duplicate names fail loudly:** it raises `ValueError` on duplicate metric names, which the
   portal would otherwise silently drop.
+- **The document is validated** by aind-data-schema, which also computes the overall status.
 
 ## Usage
+
+```python
+from pathlib import Path
+
+from aind_contraqctor_to_schema_export import build_quality_control, results_folder_to_metrics
+
+qc_json_path = Path("/results/quality_control.json")
+metrics = results_folder_to_metrics("/results/raw_qc", qc_json_path)  # contraqctor's results folder
+quality_control = build_quality_control(metrics)
+qc_json_path.write_text(quality_control.model_dump_json(indent=2), encoding="utf-8")
+```
+
+`qc_type` and `modality` can be passed to `results_folder_to_metrics` to override the defaults
+(`"Harp QC Suite"`, behavior); pass the matching `allow_tag_failures=["type:<qc_type>"]` to
+`build_quality_control`. A pipeline with metrics of its own adds them to the list before
+building:
+
+```python
+quality_control = build_quality_control(
+    [*metrics, *processed_metrics],
+    allow_tag_failures=["type:Harp QC Suite", "type:Licking"],
+)
+```
+
+With the earlier API:
 
 ```python
 from aind_contraqctor_to_schema_export import build_quality_control, results_to_metrics
